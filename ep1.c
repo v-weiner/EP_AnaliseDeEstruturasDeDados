@@ -24,7 +24,7 @@ typedef struct {
     EntradaTexto *palavras;
     int quant_palavras;
     int cap;
-} ListaSequencial;
+} ListaSequencialOrd;
 
 typedef struct No_{
     EntradaTexto *no;
@@ -35,6 +35,47 @@ typedef struct {
     No *raiz;
     int quant_nos;
 } Arvore;
+
+//Funções da Lista Sequencial Ordenada
+
+ListaSequencialOrd* initList(){
+    ListaSequencialOrd* list = (ListaSequencialOrd*) malloc(sizeof(ListaSequencialOrd));
+    if(list == NULL) return NULL;
+
+    list -> cap = TAMANHO;
+    list -> quant_palavras = 0;
+
+    return list;
+}
+
+int binarySearch(ListaSequencialOrd* list){
+
+}
+
+void insertWord(ListaSequencialOrd* list, char* word){
+
+}
+
+void removeWord(ListaSequencialOrd* list, char* word){
+
+}
+
+//Funções da Árvore Binária de Busca
+
+Arvore* initTree(){
+    Arvore* tree = (Arvore*) malloc(sizeof(Arvore));
+    if(tree == NULL) return NULL;
+
+    tree -> quant_nos = 0;
+    tree -> raiz = NULL;
+
+    return tree;
+}
+
+No* binaryTreeSearch(Arvore* tree, char* word){
+    
+}
+
 
 char* normaliza_palavra(char* palavra){
     if(palavra == NULL) return NULL;
