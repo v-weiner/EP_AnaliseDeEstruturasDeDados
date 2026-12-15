@@ -90,7 +90,7 @@ fim
 
 ## Disciplina
 
-ACH2023 — Algoritmos e Estruturas de Dados I
+Algoritmos e Estruturas de Dados I
 
 Escola de Artes, Ciências e Humanidades — Universidade de São Paulo (EACH-USP).
 
