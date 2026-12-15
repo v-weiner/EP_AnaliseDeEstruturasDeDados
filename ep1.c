@@ -156,7 +156,7 @@ void insertWord(ListaSequencialOrd *estrutura, char* palavra, int num_linha, lon
     palavra_nova -> ocorrencias++;
     palavra_nova -> nLinhas++;
 
-    for(i; i < estrutura -> quant_palavras; i++){
+    for(; i < estrutura -> quant_palavras; i++){
         (*comps)++;
         if(strcmp(estrutura -> palavras[i].palavra, palavra_nova -> palavra) > 0) break;
     }
@@ -196,15 +196,86 @@ Arvore* initTree(){
     return tree;
 }
 
+// Cria a entrada de uma palavra vista pela primeira vez
+static EntradaTexto* cria_entrada(const char *palavra, int num_linha){
+    EntradaTexto *e = (EntradaTexto*) malloc(sizeof(EntradaTexto));
+    if(e == NULL) return NULL;
+
+    e->palavra = strdup(palavra);
+    e->ocorrencias = 1;
+    e->capLinhas = 4;                        // começa pequeno e dobra quando encher
+    e->linhas = (int*) malloc(sizeof(int) * e->capLinhas);
+    e->linhas[0] = num_linha;
+    e->nLinhas = 1;
+    return e;
+}
+
+// Palavra que já existe apareceu de novo
+static void registra_ocorrencia(EntradaTexto *e, int num_linha){
+    e->ocorrencias++;
+
+    // as linhas chegam em ordem crescente: basta olhar a última registrada
+    if(e->linhas[e->nLinhas - 1] == num_linha) return;
+
+    if(e->nLinhas == e->capLinhas){
+        e->capLinhas *= 2;
+        e->linhas = (int*) realloc(e->linhas, sizeof(int) * e->capLinhas);
+    }
+    e->linhas[e->nLinhas++] = num_linha;
+}
+
+
+
+
 //Função de Inserção na Árvore: deve-se checar se a palavra já existe dentro da estrutura, ou seja, uma busca interna a cada inserção; se a palavra já existir,
 //deve-se acessar seu compartimento e aumentar a quantidade de ocorrências dela
 void insertTreeWord(Arvore *estrutura, char* palavra, int num_linha, long *comps, CopiaTexto *texto){
+    if(estrutura == NULL || palavra == NULL || comps == NULL) return;
 
+    No *atual = estrutura->raiz;
+    No *pai = NULL;
+    int cmp = 0;
+
+    while(atual != NULL){
+        cmp = strcmp(palavra, atual->no->palavra);
+        (*comps)++;
+
+        if(cmp == 0){                        // já existe
+            registra_ocorrencia(atual->no, num_linha);
+            return;
+        }
+
+        pai = atual;
+        atual = (cmp < 0) ? atual->esquerda : atual->direita;
+    }
+
+    // não achou: cria o nó e pendura no pai
+    No *novo = (No*) malloc(sizeof(No));
+    novo->no = cria_entrada(palavra, num_linha);
+    novo->esquerda = novo->direita = NULL;
+
+    if(pai == NULL) estrutura->raiz = novo;  // árvore vazia
+    else if(cmp < 0) pai->esquerda = novo;
+    else pai->direita = novo;
+
+    estrutura->quant_nos++;
 }
 
 //Essa função retornará um objeto EntradaTexto (ou seja, a palavra buscada na estrutura) para que seja obtido suas principais informações
 EntradaTexto* binaryTreeSearch(Arvore* arvore, char* palavra, CopiaTexto *texto, long *comps){
-    
+    if(arvore == NULL || palavra == NULL || comps == NULL) return NULL;
+
+    No *atual = arvore->raiz;
+
+    while(atual != NULL){
+        int cmp = strcmp(palavra, atual->no->palavra);
+        (*comps)++;
+
+        if(cmp == 0) return atual->no;
+        atual = (cmp < 0) ? atual->esquerda : atual->direita;
+    }
+
+    return NULL;
 }
 
 //Função para calcular a altura da árvore
