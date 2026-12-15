@@ -1,3 +1,4 @@
+#define _POSIX_C_SOURCE 200809L
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -6,15 +7,25 @@
 #define TAMANHO 10000
 static const char *DELIM = " \t\r\v\f\n,.;:!?\"'()[]{}<>/\\|@#$%^&*+=~`-_";
 
-//Indice genérico para evitar a comparação excessiva se é uma Lista ou Árvore (contém as funções básicas das estruturas)
-typedef struct {
-    void* estrutura;
-    long comparacoes_na_construcao;
-    void (*insert)(void *estrutura, char* palavra, int num_linha, long *comps);
-    void (*resume)(const char* arquivo, const char* tipo_estrutura, int linhas_total, void *estrutura, long *comps);
-    int (*search)(void *estrutura, char* palavra, CopiaTexto *texto, long* comps);
-    void (*libera) (void  *estrutura, CopiaTexto* texto); //É necessário?
-} IndiceGenerico;
+//Função para substituir o strsep (não funciona no Windows)
+
+static char *meu_strsep(char **stringp, const char *delim) {
+    if (stringp == NULL || *stringp == NULL) return NULL;
+    char *start = *stringp;
+    char *p = start;
+
+    while (*p != '\0') {
+        if (strchr(delim, *p) != NULL) {
+            *p = '\0';
+            *stringp = p + 1;
+            return start;
+        }
+        p++;
+    }
+
+    *stringp = NULL;
+    return start;
+}
 
 //Estrutura para guardar o texto e armazenar suas principais informações
 typedef struct {
@@ -22,6 +33,16 @@ typedef struct {
     int quant_linhas;
     int cap_linhas;
 } CopiaTexto;
+
+//Indice genérico para evitar a comparação excessiva se é uma Lista ou Árvore (contém as funções básicas das estruturas)
+typedef struct {
+    void* estrutura;
+    long comparacoes_na_construcao;
+    void (*insert)(void *estrutura, char* palavra, int num_linha, long *comps, CopiaTexto *texto);
+    void (*resume)(const char* arquivo, const char* tipo_estrutura, int linhas_total, void *estrutura, long *comps);
+    int (*search)(void *estrutura, char* palavra, CopiaTexto *texto, long* comps);
+    void (*libera) (void  *estrutura, CopiaTexto* texto); //É necessário?
+} IndiceGenerico;
 
 //Estrutura para armazenar uma palavra e suas principais informações que serão necessárias na busca/resumo
 typedef struct {
@@ -66,23 +87,102 @@ ListaSequencialOrd* initList(){
 
 //Essa função retornará um objeto EntradaTexto (ou seja, a palavra buscada na estrutura) para que seja obtido suas principais informações
 EntradaTexto* binarySearch(ListaSequencialOrd* list, char* palavra, CopiaTexto *texto, long *comps){
+    if(list == NULL || comps == NULL || texto == NULL || palavra == NULL) return NULL;
+    int left = 0;
+    int right = list -> quant_palavras - 1;
+    int middle = 0;
 
+    while(left <= right){
+        middle = left + (right - left) / 2;
+        int comparacao_palavras = strcmp(list -> palavras[middle].palavra, palavra);
+        (*comps)++;
+
+        if(comparacao_palavras == 0) {
+            //Precedência doida essa de C em... 
+            return &list -> palavras[middle];
+        }
+
+        else if(comparacao_palavras < 0) { 
+            left = middle + 1;
+        }
+
+        else {
+            right = middle - 1;
+        }
+    }
+
+    return NULL;
 }
 
 //Função de Inserção na Lista: deve-se checar se a palavra já existe dentro da estrutura, ou seja, uma busca interna a cada inserção; se a palavra já existir,
 //deve-se acessar seu compartimento e aumentar a quantidade de ocorrências dela
-void insertWord(ListaSequencialOrd *estrutura, char* palavra, int num_linha, long *comps){
+void insertWord(ListaSequencialOrd *estrutura, char* palavra, int num_linha, long *comps, CopiaTexto* texto){
+    if(estrutura == NULL || estrutura -> quant_palavras >= estrutura -> cap || palavra == NULL || comps == NULL) return;
+    
+    int i = 0;
 
-}
+    EntradaTexto *entrada = binarySearch(estrutura, palavra, texto, comps);
 
-void removeWord(ListaSequencialOrd* list, char* word){
+    if(entrada != NULL){
+        EntradaTexto *palavra_nova = entrada;
+        palavra_nova -> ocorrencias++;
 
+        for(int k = 0; k < palavra_nova -> capLinhas; k++){
+
+            if(palavra_nova -> linhas[k] == num_linha){
+                break;
+            }
+
+            if(palavra_nova -> linhas[k] == 0) {
+                palavra_nova -> linhas[k] = num_linha;
+                palavra_nova -> nLinhas++;
+                break;
+            }
+        }
+
+        return;
+    }
+
+    EntradaTexto *palavra_nova = (EntradaTexto*) malloc(sizeof(EntradaTexto));
+
+    palavra_nova -> palavra = strdup(palavra);
+    palavra_nova -> capLinhas = TAMANHO;
+    palavra_nova -> nLinhas = 0;
+    palavra_nova -> ocorrencias = 0;
+
+    palavra_nova -> linhas = (int*) calloc(TAMANHO, sizeof(int));
+    palavra_nova -> linhas[0] = num_linha;
+    
+    palavra_nova -> ocorrencias++;
+    palavra_nova -> nLinhas++;
+
+    for(i; i < estrutura -> quant_palavras; i++){
+        (*comps)++;
+        if(strcmp(estrutura -> palavras[i].palavra, palavra_nova -> palavra) > 0) break;
+    }
+
+    for(int j = estrutura -> quant_palavras; i < j; j--){
+        estrutura -> palavras[j] = estrutura -> palavras[j - 1];
+    }
+
+    estrutura -> palavras[i] = *palavra_nova;
+    estrutura -> quant_palavras++;
+    free(palavra_nova);
 }
 
 //Função para soltar as principais informações da Lista
 void resumeLista(const char* arquivo, const char* tipo_estrutura, int linhas_total, ListaSequencialOrd *estrutura, long *comps){
+    if(estrutura == NULL){
+        fprintf(stderr, "Erro de inicialização da estrutura");
+        return;
+    }
 
-}
+    printf("\nArquivo: '%s'", arquivo);
+    printf("\nTipo de indice: '%s'", tipo_estrutura);
+    printf("\nNumero de linhas no arquivo: %d", linhas_total);
+    printf("\nTotal de palavras unicas indexadas: %d", estrutura -> quant_palavras);
+    printf("\nNumero de comparacoes realizadas para a construcao do indice: %ld", *comps);
+}   
 
 //FUNÇÕES DA ÁRVORE BINÁRIA DE BUSCA
 
@@ -98,7 +198,7 @@ Arvore* initTree(){
 
 //Função de Inserção na Árvore: deve-se checar se a palavra já existe dentro da estrutura, ou seja, uma busca interna a cada inserção; se a palavra já existir,
 //deve-se acessar seu compartimento e aumentar a quantidade de ocorrências dela
-void insertTreeWord(Arvore *estrutura, char* palavra, int num_linha, long *comps){
+void insertTreeWord(Arvore *estrutura, char* palavra, int num_linha, long *comps, CopiaTexto *texto){
 
 }
 
@@ -107,20 +207,43 @@ EntradaTexto* binaryTreeSearch(Arvore* arvore, char* palavra, CopiaTexto *texto,
     
 }
 
+//Função para calcular a altura da árvore
+
+int altura_no(const No *no) {
+    if (no == NULL || (no->esquerda == NULL && no->direita == NULL)) {
+        return 0;
+    }
+
+    int alt_esq = altura_no(no->esquerda);
+    int alt_dir = altura_no(no->direita);
+    return 1 + (alt_esq > alt_dir ? alt_esq : alt_dir);
+}
+
 //Função para soltar as principais informações da Árvore
 void resumeArvore(const char* arquivo, const char* tipo_estrutura, int linhas_total, Arvore *estrutura, long *comps){
+    if(estrutura == NULL){
+        fprintf(stderr, "Erro de inicialização da estrutura");
+        return;
+    } 
 
+    int altura_arvore = altura_no(estrutura -> raiz);
+    printf("\nArquivo: '%s'", arquivo);
+    printf("\nTipo de indice: '%s'", tipo_estrutura);
+    printf("\nNumero de linhas no arquivo: %d", linhas_total);
+    printf("\nTotal de palavras unicas indexadas: %d", estrutura -> quant_nos);
+    printf("\nAltura da arvore: %d", altura_arvore);
+    printf("\nNumero de comparacoes realizadas para a construcao do indice: %ld", *comps);
 }
 
 //FUNÇÕES DO INDICE GENERICO
 //Elas "absorvem" as funções das estruturas, para podermos usar apenas uma variável do tipo IndiceGenerico (funciona como similar a Interface de Java)
 
-static void insertListaGenerico(void *estrutura, char* palavra, int num_linha, long *comps){
-    insertWord((ListaSequencialOrd*) estrutura, palavra, num_linha, comps);
+static void insertListaGenerico(void *estrutura, char* palavra, int num_linha, long *comps, CopiaTexto *texto){
+    insertWord((ListaSequencialOrd*) estrutura, palavra, num_linha, comps, texto);
 }
 
-static void insertArvoreGenerico(void *estrutura, char* palavra, int num_linha, long *comps){
-    insertTreeWord((Arvore*) estrutura, palavra, num_linha, comps);
+static void insertArvoreGenerico(void *estrutura, char* palavra, int num_linha, long *comps, CopiaTexto *texto){
+    insertTreeWord((Arvore*) estrutura, palavra, num_linha, comps, texto);
 }
 
 static int searchListaGenerico(void *estrutura, char* palavra, CopiaTexto *texto, long *comps){
@@ -148,6 +271,78 @@ void normaliza_palavra(char* palavra){
 
     for(int i = 0; palavra[i] != '\0'; i++){
         palavra[i] = (char) tolower((unsigned char) palavra[i]);
+    }
+}
+
+//FUNÇÂO PARA ENCONTRAR AS PALAVRAS DENTRO DO TEXTO
+
+EntradaTexto* encontra_palavra(IndiceGenerico *indice, char* palavra, CopiaTexto *texto, long *comps){
+    if(indice == NULL || palavra == NULL) return NULL;
+
+    if(indice -> insert == insertListaGenerico){
+        return binarySearch((ListaSequencialOrd*) indice -> estrutura, palavra, texto, comps);
+    }
+    else if(indice -> insert == insertArvoreGenerico){
+        return binaryTreeSearch((Arvore*) indice -> estrutura, palavra, texto, comps);
+    }
+
+    return NULL;
+}
+
+
+//FUNÇÂO DE FUNCIONAMENTO GERAL 
+
+void menu(IndiceGenerico indice, CopiaTexto *texto){
+    char input_usuario [TAMANHO];
+    while(1){
+        printf("\n> ");  
+        fflush(stdout);
+
+
+        if(fgets(input_usuario, sizeof(input_usuario), stdin) == NULL) break;
+
+        input_usuario[strcspn(input_usuario, "\r\n")] = '\0';
+
+        if(strcmp(input_usuario, "fim") == 0) break;
+
+        if(strncmp(input_usuario, "busca ", 6) == 0){
+            char *palavra_alvo = input_usuario + 6;
+
+            while(*palavra_alvo == ' ' || *palavra_alvo == '\t') palavra_alvo++;
+
+            if(*palavra_alvo == '\0') {
+                printf("\nOpcao invalida!");
+                continue;
+            }
+
+            normaliza_palavra(palavra_alvo);
+
+            long comparacoes_busca = 0;
+            EntradaTexto* palavra_buscada = encontra_palavra(&indice, palavra_alvo, texto, &comparacoes_busca);
+
+            if(palavra_buscada == NULL){
+                printf("\nPalavra '%s' nao encontrada.", palavra_alvo);
+                printf("\nNumero de comparacoes: %ld", comparacoes_busca);
+                continue;
+            }
+
+            else{
+                printf("\nExistem %d ocorrencias da palavra '%s', na(s) seguinte(s) linha(s): \n", palavra_buscada -> ocorrencias, palavra_alvo);
+
+                for(int i = 0; i < palavra_buscada -> nLinhas; i++){
+                    int n_linha = palavra_buscada -> linhas[i];
+                    if(n_linha >= 1 && n_linha <= texto -> quant_linhas){
+                        printf("\n%05d: %s", n_linha, texto -> linha[n_linha - 1]);
+                    }
+                }
+
+                printf("\nNumero de comparacoes: %ld", comparacoes_busca);
+            }
+        }
+
+        else{
+            printf("\nOpcao invalida!");
+        }
     }
 }
 
@@ -216,7 +411,7 @@ int main(int argc, char ** argv){
             if(texto -> linha[contador_linha] == NULL) return 1;
             texto -> quant_linhas = contador_linha + 1;
 
-			while( (palavra = strsep(&copia_ponteiro_linha, DELIM)) ){
+			while( (palavra = meu_strsep(&copia_ponteiro_linha, DELIM)) ){
                 if(*palavra == '\0') continue;
 
 				// antes de guardar a palavra em algum tipo de estrutura usada
@@ -226,14 +421,19 @@ int main(int argc, char ** argv){
 				// o conteúdo da linha anterior é sobreescrito.
 
                 normaliza_palavra(palavra);
+                indice.insert(indice.estrutura, palavra, contador_linha + 1, &indice.comparacoes_na_construcao, texto);
 
-				printf("\t\t'%s'\n", palavra);
+				//printf("\t\t'%s'\n", palavra);
 			}
 
 			contador_linha++;
 		}
 
 		printf(">>>>> Arquivo carregado!\n");
+
+        indice.resume(argv[1], argv[2], texto -> quant_linhas, indice.estrutura, &indice.comparacoes_na_construcao);
+
+        menu(indice, texto);
 
 		return 0;
 	}
